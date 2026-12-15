@@ -8,6 +8,7 @@ import { tongueReadings, amaReadings, tongueMap, tongueSignList, computeReading 
 import BackButton, { smartBack } from '../components/BackButton';
 import { BOOKING_URL } from '../data/booking';
 import AssessmentsChecklistModal from '../components/AssessmentsChecklistModal';
+import { useGuestRoute, GuestResultFooter } from '../components/GuestMode';
 
 // Source: transcript 27 (062426_01), June 2026. Content is DRAFT — Thea to review.
 
@@ -24,6 +25,7 @@ function Bullet({ text, color }) {
 export default function TongueResult() {
   const { theme: { colors: c, spacing } } = useTheme();
   const params = useLocalSearchParams();
+  const { isGuest, to } = useGuestRoute();
   const { shape, size, color, coating, ama: amaParam, signs: signsParam } = params;
   // tongue-check.js always sends at least a shape param on a real
   // completion — no params at all means a stale link or direct navigation,
@@ -38,7 +40,7 @@ export default function TongueResult() {
   useEffect(() => {
     if (!hasParams) {
       setRedirecting(true);
-      setTimeout(() => router.replace('/tongue-check'), 1800);
+      setTimeout(() => router.replace(to('/tongue-check')), 1800);
     }
   }, []);
 
@@ -63,7 +65,7 @@ export default function TongueResult() {
     <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
 
-        <BackButton onPress={() => smartBack('/')} color={c.textMuted} style={{ marginLeft: -10, marginBottom: 8 }} />
+        <BackButton onPress={() => smartBack(to('/'))} color={c.textMuted} style={{ marginLeft: -10, marginBottom: 8 }} />
 
         {/* Header */}
         <Text style={[s.overline, { color: c.textMuted }]}>Tongue reading</Text>
@@ -119,6 +121,9 @@ export default function TongueResult() {
           </Text>
         </View>
 
+        {isGuest ? (
+          <GuestResultFooter retakeHref="/go/tongue-check" retakeLabel="Check again" />
+        ) : (<>
         {/* CTA */}
         <Pressable
           style={[s.btn, { backgroundColor: c.accent, shadowColor: c.accent }]}
@@ -130,14 +135,15 @@ export default function TongueResult() {
         <Pressable style={s.retakeBtn} onPress={() => router.replace('/tongue-check')}>
           <Text style={[s.retakeText, { color: c.textMuted }]}>Check again</Text>
         </Pressable>
+        </>)}
 
         <Pressable style={s.retakeBtn} onPress={() => Linking.openURL(BOOKING_URL)}>
           <Text style={[s.retakeText, { color: c.accent }]}>Want to talk to Thea? Book a session</Text>
         </Pressable>
 
-        <Pressable style={s.retakeBtn} onPress={() => router.replace('/')}>
+        {!isGuest && <Pressable style={s.retakeBtn} onPress={() => router.replace('/')}>
           <Text style={[s.retakeText, { color: c.textMuted }]}>Return home</Text>
-        </Pressable>
+        </Pressable>}
 
       </ScrollView>
 

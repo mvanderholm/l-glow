@@ -8,6 +8,7 @@ import { tierClosings } from '../data/content/tierClosings';
 import { useTheme } from '../context/ThemeContext';
 import BackButton, { smartBack } from '../components/BackButton';
 import AssessmentsChecklistModal from '../components/AssessmentsChecklistModal';
+import { useGuestRoute, GuestSaveCard } from '../components/GuestMode';
 
 // Prakriti tier quiz — one question at a time, same shell as guna-quiz.js
 // (the one existing quiz that already does cache-then-live-refresh instead
@@ -52,6 +53,14 @@ function buildRecap(answers) {
 export default function PrakritiQuiz() {
   const { theme: { colors: c, spacing } } = useTheme();
   const params = useLocalSearchParams();
+  // On /go (studio QR-code pages) the tier hub isn't reachable, so "back"
+  // goes to the /go quiz list instead — see components/GuestMode.js.
+  const { isGuest, to } = useGuestRoute();
+  const hubRoute = isGuest ? '/go' : '/prakriti';
+  // dismissTo, not replace: return to the /go list already in history
+  // instead of stacking a second copy of it.
+  const goHub = () => (isGuest ? router.dismissTo('/go') : router.replace(hubRoute));
+  const hubLabel = isGuest ? 'Back to quizzes' : 'Back to Prakriti';
   const tier = TIER_ORDER.includes(params.tier) ? params.tier : 'foundation';
 
   const [questions, setQuestions] = useState([]);
@@ -95,8 +104,8 @@ export default function PrakritiQuiz() {
         <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 15, lineHeight: 22, color: c.textMuted, textAlign: 'center', marginBottom: 20 }}>
           Complete the tier before this one first.
         </Text>
-        <Pressable onPress={() => router.replace('/prakriti')}>
-          <Text style={{ color: c.accent, fontFamily: 'Inter_600SemiBold', fontSize: 14 }}>Back to Prakriti</Text>
+        <Pressable onPress={goHub}>
+          <Text style={{ color: c.accent, fontFamily: 'Inter_600SemiBold', fontSize: 14 }}>{hubLabel}</Text>
         </Pressable>
       </SafeAreaView>
     );
@@ -144,17 +153,20 @@ export default function PrakritiQuiz() {
             </View>
           )}
 
+          {/* Studio QR-code pages ask for name + email here, at the end. */}
+          {isGuest && <GuestSaveCard />}
+
           {nextTier ? (
-            <Pressable style={[s.primaryBtn, { backgroundColor: c.accent }]} onPress={() => router.replace({ pathname: '/prakriti-quiz', params: { tier: nextTier } })}>
+            <Pressable style={[s.primaryBtn, { backgroundColor: c.accent }]} onPress={() => router.replace({ pathname: to('/prakriti-quiz'), params: { tier: nextTier } })}>
               <Text style={s.primaryBtnText}>Continue to {TIER_LABELS[nextTier]}</Text>
             </Pressable>
           ) : (
-            <Pressable style={[s.primaryBtn, { backgroundColor: c.accent }]} onPress={() => setShowAssessments(true)}>
-              <Text style={s.primaryBtnText}>See what else you can explore</Text>
+            <Pressable style={[s.primaryBtn, { backgroundColor: c.accent }]} onPress={() => isGuest ? goHub() : setShowAssessments(true)}>
+              <Text style={s.primaryBtnText}>{isGuest ? 'Take another quiz' : 'See what else you can explore'}</Text>
             </Pressable>
           )}
-          <Pressable style={{ marginTop: 16, alignItems: 'center' }} onPress={() => router.replace('/prakriti')}>
-            <Text style={{ color: c.accent, fontFamily: 'Inter_600SemiBold', fontSize: 14 }}>Back to Prakriti</Text>
+          <Pressable style={{ marginTop: 16, alignItems: 'center' }} onPress={goHub}>
+            <Text style={{ color: c.accent, fontFamily: 'Inter_600SemiBold', fontSize: 14 }}>{hubLabel}</Text>
           </Pressable>
         </ScrollView>
 
@@ -223,7 +235,7 @@ export default function PrakritiQuiz() {
   }
 
   function goBack() {
-    if (index === 0) { smartBack('/prakriti'); return; }
+    if (index === 0) { smartBack(hubRoute); return; }
     setIndex(index - 1);
   }
 

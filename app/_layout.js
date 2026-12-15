@@ -12,6 +12,7 @@ import { ViewModeProvider, useViewMode } from '../context/ViewModeContext';
 import { AuthProvider } from '../context/AuthContext';
 import LogoMark from '../components/LogoMark';
 import WebLayout from '../components/WebLayout';
+import { isGuestPath } from '../components/GuestMode';
 import BottomNav from '../components/BottomNav';
 
 function HeaderLogo() {
@@ -50,6 +51,11 @@ function AppNavigator() {
   // wide. Always render it full-bleed on web; on native it just fills the
   // screen like everything else already does. See roadmap #50.
   const isPractitionerRoute = pathname.startsWith('/practitioner');
+  // Studio QR-code pages (/go/..., Dec 2026 — see components/GuestMode.js):
+  // the phone-width frame, but no BottomNav and no WebLayout sidebar even
+  // if Web View is on — visitors from a QR code shouldn't be able to wander
+  // from a quiz into the rest of the (pre-launch) app.
+  const isGuestRoute = isGuestPath(pathname);
   const router = useRouter();
 
   useEffect(() => {
@@ -150,6 +156,7 @@ function AppNavigator() {
       <Stack.Screen name="cleanse"      options={{ headerShown: false }} />
       <Stack.Screen name="habit-tracker" options={{ headerShown: false }} />
       <Stack.Screen name="thea"         options={{ headerShown: false }} />
+      <Stack.Screen name="go"           options={{ headerShown: false }} />
     </Stack>
   );
 
@@ -159,6 +166,18 @@ function AppNavigator() {
       {isPractitionerRoute ? (
         <View style={isWeb ? { width: '100%', height: '100vh' } : { flex: 1 }}>
           {stack}
+        </View>
+      ) : isGuestRoute ? (
+        <View style={isWeb
+          ? { width: '100%', height: '100vh', alignItems: 'center', backgroundColor: c.bg }
+          : { flex: 1 }
+        }>
+          <View style={isWeb
+            ? { width: '100%', maxWidth: 480, height: '100vh', flexDirection: 'column' }
+            : { flex: 1, flexDirection: 'column' }
+          }>
+            <View style={{ flex: 1 }}>{stack}</View>
+          </View>
         </View>
       ) : isWebMode ? (
         <View style={{ width: '100%', height: '100vh' }}>

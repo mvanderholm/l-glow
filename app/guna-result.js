@@ -8,6 +8,7 @@ import { gunaResults } from '../data/content/gunaQuiz';
 import BackButton, { smartBack } from '../components/BackButton';
 import { BOOKING_URL } from '../data/booking';
 import AssessmentsChecklistModal from '../components/AssessmentsChecklistModal';
+import { useGuestRoute, GuestResultFooter } from '../components/GuestMode';
 
 // Source: transcript 18 (061926_02). Result copy is DRAFT — Thea to review before launch.
 
@@ -36,6 +37,7 @@ function PracticeSection({ label, items, color }) {
 export default function GunaResult() {
   const { theme: { colors: c, spacing, type } } = useTheme();
   const params   = useLocalSearchParams();
+  const { isGuest, to } = useGuestRoute();
   // guna-quiz.js always sends a dominant guna plus all three scores on a
   // real completion — no params at all means a stale link or direct
   // navigation, not a real result. Redirect to the quiz instead of showing
@@ -47,7 +49,7 @@ export default function GunaResult() {
   useEffect(() => {
     if (!hasParams) {
       setRedirecting(true);
-      setTimeout(() => router.replace('/guna-quiz'), 1800);
+      setTimeout(() => router.replace(to('/guna-quiz')), 1800);
     }
   }, []);
 
@@ -86,7 +88,7 @@ export default function GunaResult() {
     <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
 
-        <BackButton onPress={() => smartBack('/')} color={c.textMuted} style={{ marginLeft: -10, marginBottom: 8 }} />
+        <BackButton onPress={() => smartBack(to('/'))} color={c.textMuted} style={{ marginLeft: -10, marginBottom: 8 }} />
 
         {/* Header */}
         <Text style={[s.overline, { color: c.textMuted }]}>Your Gunas</Text>
@@ -147,6 +149,9 @@ export default function GunaResult() {
           <Text style={[s.lGlowText, { color: c.text }]}>{res.lGlowNote}</Text>
         </View>
 
+        {isGuest ? (
+          <GuestResultFooter retakeHref="/go/guna-quiz" retakeLabel="Retake assessment" />
+        ) : (<>
         {/* CTA */}
         <Pressable
           style={[s.btn, { backgroundColor: c.accent, shadowColor: c.accent }]}
@@ -159,14 +164,15 @@ export default function GunaResult() {
         <Pressable style={s.retakeBtn} onPress={() => router.replace('/guna-quiz')}>
           <Text style={[s.retakeText, { color: c.textMuted }]}>Retake assessment</Text>
         </Pressable>
+        </>)}
 
         <Pressable style={s.retakeBtn} onPress={() => Linking.openURL(BOOKING_URL)}>
           <Text style={[s.retakeText, { color: c.accent }]}>Want to talk to Thea? Book a session</Text>
         </Pressable>
 
-        <Pressable style={s.retakeBtn} onPress={() => router.replace('/')}>
+        {!isGuest && <Pressable style={s.retakeBtn} onPress={() => router.replace('/')}>
           <Text style={[s.retakeText, { color: c.textMuted }]}>Return home</Text>
-        </Pressable>
+        </Pressable>}
 
       </ScrollView>
 

@@ -7,6 +7,7 @@ import { loadDoshaQuestions, refreshDoshaQuestions } from '../data/content/remot
 import { saveDoshaResult } from '../data/user/storage';
 import { useTheme } from '../context/ThemeContext';
 import BackButton, { smartBack } from '../components/BackButton';
+import { useGuestRoute } from '../components/GuestMode';
 
 const NONE = '__none__';
 const NONE_LABEL = 'None of these feels right';
@@ -24,6 +25,7 @@ export default function Quiz() {
   const [picked, setPicked] = useState([]);   // in-progress option indices for the current multi-select question
   const [quizQuestions, setQuizQuestions] = useState(staticQuizQuestions);
   const styles = makeStyles(colors, spacing, radius);
+  const { isGuest, to } = useGuestRoute();
 
   useEffect(() => {
     loadDoshaQuestions().then(setQuizQuestions);
@@ -42,7 +44,7 @@ export default function Quiz() {
     const answerLog = allAnswers.map(({ section, prompt, selectedLabels }) => ({ section, prompt, selectedLabels }));
     await saveDoshaResult(primary, scores, answerLog);
     router.replace({
-      pathname: '/result',
+      pathname: to('/result'),
       params: { vata: scores.vata, pitta: scores.pitta, kapha: scores.kapha },
     });
   }
@@ -88,7 +90,7 @@ export default function Quiz() {
 
   function goBack() {
     if (index === 0) {
-      smartBack();
+      smartBack(to('/'));
     } else {
       setAnswers(answers.slice(0, -1));
       setPicked([]);
@@ -111,7 +113,7 @@ export default function Quiz() {
         </Text>
       </View>
       <Text style={[type.h1, { marginTop: spacing.sm, marginBottom: spacing.sm }]}>{q.prompt}</Text>
-      {index === 0 && (
+      {index === 0 && !isGuest && (
         <Pressable
           style={{ marginBottom: spacing.lg }}
           onPress={() => router.push({ pathname: '/learn', params: { conceptId: 'doshas' } })}

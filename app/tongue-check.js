@@ -6,6 +6,7 @@ import { tongueSteps, tongueSignList, computeReading } from '../data/content/ton
 import { saveTongueResult } from '../data/user/storage';
 import { useTheme } from '../context/ThemeContext';
 import BackButton, { smartBack } from '../components/BackButton';
+import { useGuestRoute } from '../components/GuestMode';
 import Svg, { Path } from 'react-native-svg';
 
 // Source: transcript 27 (062426_01), June 2026. Content is DRAFT — Thea to review.
@@ -15,6 +16,7 @@ const SIGNS_PHASE = tongueSteps.length + 1;
 
 export default function TongueCheck() {
   const { theme: { colors: c } } = useTheme();
+  const { to } = useGuestRoute();
   const [phase, setPhase]     = useState(0);
   const [answers, setAnswers] = useState({});
   const [signs, setSigns]     = useState(new Set());
@@ -27,7 +29,7 @@ export default function TongueCheck() {
   const progress = isIntro ? 0 : (phase / SIGNS_PHASE) * 100;
 
   function goBack() {
-    if (phase === 0) smartBack();
+    if (phase === 0) smartBack(to('/'));
     else setPhase(phase - 1);
     setStepPicked(null);
   }
@@ -58,7 +60,7 @@ export default function TongueCheck() {
     await saveTongueResult(reading, { shape, size, color, coating, amaLevel, signs: signList });
 
     router.replace({
-      pathname: '/tongue-result',
+      pathname: to('/tongue-result'),
       params: { shape, size, color, coating, ama: amaLevel, signs: signList.join(',') },
     });
   }

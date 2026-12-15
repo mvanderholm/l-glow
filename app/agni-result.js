@@ -8,6 +8,7 @@ import { agniResults } from '../data/content/agniQuiz';
 import BackButton, { smartBack } from '../components/BackButton';
 import { BOOKING_URL } from '../data/booking';
 import AssessmentsChecklistModal from '../components/AssessmentsChecklistModal';
+import { useGuestRoute, GuestResultFooter } from '../components/GuestMode';
 
 // Source: transcript 21 (062126_02). Result copy reviewed and approved by
 // Thea, Aug 17 2026 — the one gap is each type's lGlowNote closing line
@@ -39,6 +40,7 @@ function PracticeSection({ label, items, color }) {
 export default function AgniResult() {
   const { theme: { colors: c, spacing, type } } = useTheme();
   const params   = useLocalSearchParams();
+  const { isGuest, to } = useGuestRoute();
   // agni-quiz.js always sends a dominant type plus all four counts on a real
   // completion — no params at all means a stale link or direct navigation,
   // not a real result. Redirect to the quiz instead of showing a
@@ -50,7 +52,7 @@ export default function AgniResult() {
   useEffect(() => {
     if (!hasParams) {
       setRedirecting(true);
-      setTimeout(() => router.replace('/agni-quiz'), 1800);
+      setTimeout(() => router.replace(to('/agni-quiz')), 1800);
     }
   }, []);
 
@@ -86,7 +88,7 @@ export default function AgniResult() {
     <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
 
-        <BackButton onPress={() => smartBack('/')} color={c.textMuted} style={{ marginLeft: -10, marginBottom: 8 }} />
+        <BackButton onPress={() => smartBack(to('/'))} color={c.textMuted} style={{ marginLeft: -10, marginBottom: 8 }} />
 
         {/* Header */}
         <Text style={[s.overline, { color: c.textMuted }]}>Your Agni</Text>
@@ -153,6 +155,9 @@ export default function AgniResult() {
           </View>
         ) : null}
 
+        {isGuest ? (
+          <GuestResultFooter retakeHref="/go/agni-quiz" retakeLabel="Retake assessment" />
+        ) : (<>
         {/* CTA */}
         <Pressable
           style={[s.btn, { backgroundColor: c.accent, shadowColor: c.accent }]}
@@ -165,14 +170,15 @@ export default function AgniResult() {
         <Pressable style={s.retakeBtn} onPress={() => router.replace('/agni-quiz')}>
           <Text style={[s.retakeText, { color: c.textMuted }]}>Retake assessment</Text>
         </Pressable>
+        </>)}
 
         <Pressable style={s.retakeBtn} onPress={() => Linking.openURL(BOOKING_URL)}>
           <Text style={[s.retakeText, { color: c.accent }]}>Want to talk to Thea? Book a session</Text>
         </Pressable>
 
-        <Pressable style={s.retakeBtn} onPress={() => router.replace('/')}>
+        {!isGuest && <Pressable style={s.retakeBtn} onPress={() => router.replace('/')}>
           <Text style={[s.retakeText, { color: c.textMuted }]}>Return home</Text>
-        </Pressable>
+        </Pressable>}
 
       </ScrollView>
 

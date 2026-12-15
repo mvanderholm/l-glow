@@ -7,9 +7,11 @@ import { loadAgniQuestions, refreshAgniQuestions } from '../data/content/remote'
 import { saveAgniResult } from '../data/user/storage';
 import { useTheme } from '../context/ThemeContext';
 import BackButton, { smartBack } from '../components/BackButton';
+import { useGuestRoute } from '../components/GuestMode';
 
 export default function AgniQuiz() {
   const { theme: { colors: c } } = useTheme();
+  const { to } = useGuestRoute();
   const [index, setIndex]     = useState(0);
   const [answers, setAnswers] = useState([]);
   const [picked, setPicked]   = useState(null); // index of the selected option for the current question
@@ -36,7 +38,7 @@ export default function AgniQuiz() {
       const answerLog = next.map(({ questionId, prompt, selectedLabels }) => ({ questionId, section: null, prompt, selectedLabels }));
       await saveAgniResult(dominant, counts, answerLog);
       router.replace({
-        pathname: '/agni-result',
+        pathname: to('/agni-result'),
         params: { dominant, ...counts },
       });
     } else {
@@ -48,7 +50,7 @@ export default function AgniQuiz() {
 
   function goBack() {
     if (index === 0) {
-      smartBack();
+      smartBack(to('/'));
     } else {
       setAnswers(answers.slice(0, -1));
       setIndex(index - 1);

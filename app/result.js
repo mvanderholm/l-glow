@@ -10,10 +10,13 @@ import BackButton, { smartBack } from '../components/BackButton';
 import { BOOKING_URL } from '../data/booking';
 import AssessmentsChecklistModal from '../components/AssessmentsChecklistModal';
 import SignupNudge from '../components/SignupNudge';
+import { useGuestRoute, GuestResultFooter } from '../components/GuestMode';
+import { DoshaWheel } from '../components/DoshaWheel';
 
 export default function Result() {
   const { theme: { colors, spacing, radius, type } } = useTheme();
   const router = useRouter();
+  const { isGuest, to } = useGuestRoute();
   const { width: windowWidth } = useWindowDimensions();
   const innerWidth = (Platform.OS === 'web' ? Math.min(windowWidth, 480) : windowWidth) - spacing.lg * 2;
   const styles = makeStyles(colors, spacing, radius);
@@ -41,7 +44,7 @@ export default function Result() {
       } else {
         setSavedResult(null);
         setRedirecting(true);
-        setTimeout(() => router.replace('/quiz'), 1800);
+        setTimeout(() => router.replace(to('/quiz')), 1800);
       }
     });
   }, []);
@@ -84,7 +87,7 @@ export default function Result() {
     <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView contentContainerStyle={styles.container}>
 
-        <BackButton onPress={() => smartBack('/')} color={colors.textMuted} style={{ marginLeft: -10, marginBottom: 8 }} />
+        <BackButton onPress={() => smartBack(to('/'))} color={colors.textMuted} style={{ marginLeft: -10, marginBottom: 8 }} />
 
         {/* Primary result */}
         <Text style={type.label}>Your Primary Dosha</Text>
@@ -94,6 +97,16 @@ export default function Result() {
         <View style={[styles.summaryCard, { borderLeftColor: info.color }]}>
           <Text style={[type.body, { lineHeight: 26 }]}>{info.summary}</Text>
         </View>
+
+        {/* Studio QR-code pages show the venn wheel (components/DoshaWheel.js,
+            retired from the in-app You tab in favor of bars) — a more
+            striking first look for someone seeing their result for the
+            first time. Bars stay below it as the exact breakdown. */}
+        {isGuest && (
+          <View style={{ alignItems: 'center', marginTop: spacing.xl }}>
+            <DoshaWheel scores={scores} size={Math.min(innerWidth, 300)} />
+          </View>
+        )}
 
         {/* Breakdown */}
         <Text style={[type.label, { marginTop: spacing.xl }]}>Your Breakdown</Text>
@@ -182,6 +195,9 @@ export default function Result() {
           We are all three. The question isn't what dosha am I — it's what part of me is asking for attention right now.
         </Text>
 
+        {isGuest ? (
+          <GuestResultFooter retakeHref="/go/quiz" retakeLabel="Retake quiz" />
+        ) : (<>
         <Pressable
           style={styles.primaryBtn}
           onPress={() => router.replace('/')}
@@ -202,6 +218,7 @@ export default function Result() {
         <Pressable style={styles.retakeBtn} onPress={() => router.replace('/quiz')}>
           <Text style={styles.retakeText}>Retake quiz</Text>
         </Pressable>
+        </>)}
 
         <Pressable style={styles.retakeBtn} onPress={() => Linking.openURL(BOOKING_URL)}>
           <Text style={[styles.retakeText, { color: colors.accent }]}>Want to talk to Thea? Book a session</Text>

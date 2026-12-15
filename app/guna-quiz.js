@@ -7,9 +7,11 @@ import { loadGunaQuestions, refreshGunaQuestions } from '../data/content/remote'
 import { saveGunaResult } from '../data/user/storage';
 import { useTheme } from '../context/ThemeContext';
 import BackButton, { smartBack } from '../components/BackButton';
+import { useGuestRoute } from '../components/GuestMode';
 
 export default function GunaQuiz() {
   const { theme: { colors: c } } = useTheme();
+  const { isGuest, to } = useGuestRoute();
   const [index, setIndex]     = useState(0);
   const [answers, setAnswers] = useState([]);
   const [picked, setPicked]   = useState(null); // index of the selected option for the current question
@@ -38,7 +40,7 @@ export default function GunaQuiz() {
       const answerLog = next.map(({ questionId, prompt, selectedLabels }) => ({ questionId, section: null, prompt, selectedLabels }));
       await saveGunaResult(dominant, scores, answerLog);
       router.replace({
-        pathname: '/guna-result',
+        pathname: to('/guna-result'),
         params: { dominant, sattva: scores.sattva, rajas: scores.rajas, tamas: scores.tamas },
       });
     } else {
@@ -50,7 +52,7 @@ export default function GunaQuiz() {
 
   function goBack() {
     if (index === 0) {
-      smartBack();
+      smartBack(to('/'));
     } else {
       setAnswers(answers.slice(0, -1));
       setIndex(index - 1);
@@ -82,7 +84,7 @@ export default function GunaQuiz() {
         {/* Question */}
         <Text style={[s.prompt, { color: c.text }]}>{q.prompt}</Text>
 
-        {index === 0 && (
+        {index === 0 && !isGuest && (
           <Pressable
             style={{ marginTop: -20, marginBottom: 20 }}
             onPress={() => router.push({ pathname: '/learn', params: { conceptId: 'gunas-mental' } })}

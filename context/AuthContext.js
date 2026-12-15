@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { Linking, Platform } from 'react-native';
 import { supabase } from '../config/supabase';
-import { hydrateFromSupabase, migrateLocalToSupabase } from '../data/user/storage';
+import { hydrateFromSupabase, migrateLocalToSupabase, claimGuestSubmissions } from '../data/user/storage';
 import { hydrateIntake, migrateIntake } from '../app/intake';
 import { hydrateJournal, migrateJournal } from '../app/journal';
 import { registerForPushNotifications } from '../data/user/pushNotifications';
@@ -22,7 +22,15 @@ function hydrateAll(userId) {
 // ever had an account) up to Supabase. Runs once per device — see
 // migrateLocalToSupabase()'s own comment for the completion-flag and
 // never-overwrite details. Fire-and-forget, same as hydrateAll above.
-function migrateAll(userId) {
+//
+// claimGuestSubmissions() runs first and is awaited before the dosha/guna/
+// agni/etc. migration: a studio visitor (/go/... QR pages) who signs up in
+// the same browser has those results both locally and in guest_submissions.
+// Claiming first means migrateLocalToSupabase()'s "Supabase already has
+// history for this table — skip" check sees the claimed rows and doesn't
+// insert a duplicate from local storage.
+async function migrateAll(userId) {
+  await claimGuestSubmissions();
   migrateLocalToSupabase();
   migrateIntake(userId);
   migrateJournal(userId);

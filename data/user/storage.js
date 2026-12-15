@@ -67,12 +67,141 @@ const KEYS = {
   ONBOARDED:      '@lglow/onboarded',
   ONBOARDING_JOURNEY_SEEN: '@lglow/onboarding_journey_seen',
   SIGNUP_NUDGE_DISMISSED: '@lglow/signup_nudge_dismissed',
+  GUEST_PROFILE:  '@lglow/guest_profile',
+  GUEST_PENDING:  '@lglow/guest_pending_results',
   PRAKRITI_TIER_PREFIX: '@lglow/prakriti_answers/',
   VIKRITI_TIER_PREFIX:  '@lglow/vikriti_answers/',
   PRACTICE_COMPLETIONS_PREFIX: '@lglow/practice_completions/',
   ROUTINE_DECLINES_PREFIX: '@lglow/routine_declines/',
   INTENTION_DECLINES_PREFIX: '@lglow/intention_declines/',
 };
+
+// --- Guest (studio QR-code) profile + result write path ---
+// Visitors on the /go/... quiz pages give a first name + email instead of
+// creating an account (Dec 2026 — Thea hands out QR codes in yoga studios).
+// Results still save locally exactly as before; the Supabase copy goes to
+// guest_submissions instead of the per-user tables, keyed by that email,
+// and public.claim_guest_submissions() moves them into the real tables once
+// someone signs up with the same (confirmed) email. See migration
+// 20261214000000_guest_submissions.sql.
+//
+// Name + email are asked *after* the result is shown (Matt, Dec 14 2026),
+// not up front — so a result finished before the visitor has given an email
+// waits in a local pending queue (GUEST_PENDING) and is sent, along with any
+// others, by submitGuestProfile() when they fill in the form. Queuing only
+// happens while a /go page is mounted (setGuestCapture, called from
+// app/go/_layout.js) — signed-out use of the regular app stays local-only.
+
+let guestCapture = false;
+export function setGuestCapture(on) {
+  guestCapture = on;
+}
+
+export async function loadGuestProfile() {
+  const raw = await AsyncStorage.getItem(KEYS.GUEST_PROFILE);
+  return raw ? JSON.parse(raw) : null;
+}
+
+async function loadPendingGuestResults() {
+  const raw = await AsyncStorage.getItem(KEYS.GUEST_PENDING);
+  return raw ? JSON.parse(raw) : [];
+}
+
+// Sends every queued result under this name/email, then remembers the
+// profile so later quizzes go straight through. Throws if the insert fails
+// — the caller shows an error and the queue is kept, so pressing Save again
+// retries; the profile is only stored once the results have actually landed.
+export async function submitGuestProfile({ firstName, email }) {
+  const profile = { firstName: firstName.trim(), email: email.trim().toLowerCase() };
+  const pending = await loadPendingGuestResults();
+  if (pending.length) {
+    const { error } = await supabase.from('guest_submissions').insert(
+      pending.map(p => ({
+        kind: p.kind,
+        email: profile.email,
+        first_name: profile.firstName || null,
+        payload: p.payload,
+        created_at: p.createdAt,
+      }))
+    );
+    if (error) throw error;
+  }
+  await AsyncStorage.setItem(KEYS.GUEST_PROFILE, JSON.stringify(profile));
+  await AsyncStorage.removeItem(KEYS.GUEST_PENDING);
+  return profile;
+}
+
+// "Not you? Start fresh" — for a phone or tablet handed around a studio.
+// Clears the visitor's identity and every local quiz result, so the next
+// person neither sees the last one's results nor files theirs under the
+// last one's email. Already-submitted rows in Supabase are untouched.
+export async function clearGuestSession() {
+  const allKeys = await AsyncStorage.getAllKeys();
+  const tierKeys = allKeys.filter(k =>
+    k.startsWith(KEYS.PRAKRITI_TIER_PREFIX) || k.startsWith(KEYS.VIKRITI_TIER_PREFIX)
+  );
+  await AsyncStorage.multiRemove([
+    KEYS.GUEST_PROFILE,
+    KEYS.GUEST_PENDING,
+    KEYS.PRIMARY_DOSHA, KEYS.DOSHA_SCORES,
+    KEYS.GUNA_DOMINANT, KEYS.GUNA_SCORES,
+    KEYS.AGNI_TYPE, KEYS.AGNI_COUNTS,
+    KEYS.TONGUE_READING, KEYS.TONGUE_DETAILS,
+    ...tierKeys,
+  ]);
+}
+
+// One write path for every quiz/assessment result: the signed-in user's own
+// table if there's a session, else guest_submissions if this browser has a
+// guest profile, else the pending queue if on a /go page (sent once they
+// give an email), else local-only (the pre-guest behavior, unchanged). `row`
+// is the table row minus user_id — exactly what claim_guest_submissions()
+// expects to find in `payload`. Best-effort, same as syncToSupabase — but
+// unlike the old inline inserts it actually checks `error` (supabase-js
+// returns errors, it doesn't throw them), so failures get logged.
+async function syncResultRow(table, row) {
+  try {
+    const userId = await currentUserId();
+    if (userId) {
+      const { error } = await supabase.from(table).insert({ ...row, user_id: userId });
+      if (error) throw error;
+      return;
+    }
+    const guest = await loadGuestProfile();
+    if (!guest?.email) {
+      if (!guestCapture) return;
+      const pending = await loadPendingGuestResults();
+      pending.push({ kind: table, payload: row, createdAt: new Date().toISOString() });
+      await AsyncStorage.setItem(KEYS.GUEST_PENDING, JSON.stringify(pending));
+      return;
+    }
+    const { error } = await supabase.from('guest_submissions').insert({
+      kind: table,
+      email: guest.email,
+      first_name: guest.firstName || null,
+      payload: row,
+    });
+    if (error) throw error;
+  } catch (err) {
+    console.warn(`Supabase sync failed for ${table} (local save already succeeded):`, err.message);
+  }
+}
+
+// Called from AuthContext on sign-in, *before* migrateLocalToSupabase() — so
+// a studio visitor who signs up in the same browser gets their claimed rows
+// first, and the local-migration step then sees Supabase already has history
+// for those tables and doesn't insert duplicates. Returns rows claimed.
+export async function claimGuestSubmissions() {
+  try {
+    const { data, error } = await supabase.rpc('claim_guest_submissions');
+    if (error) throw error;
+    if (data > 0) await AsyncStorage.removeItem(KEYS.GUEST_PROFILE);
+    return data ?? 0;
+  } catch (err) {
+    console.warn('Claiming guest submissions failed (will retry next sign-in):', err.message);
+    return 0;
+  }
+}
 
 // --- Dosha result ---
 
@@ -81,15 +210,14 @@ export async function saveDoshaResult(primaryDosha, scores, answers = null) {
     [KEYS.PRIMARY_DOSHA, primaryDosha],
     [KEYS.DOSHA_SCORES, JSON.stringify(scores)],
   ]);
-  await syncToSupabase(userId => supabase.from('dosha_results').insert({
-    user_id: userId,
+  await syncResultRow('dosha_results', {
     dosha: primaryDosha,
     vata_score: scores.vata,
     pitta_score: scores.pitta,
     kapha_score: scores.kapha,
     answers,
     platform: Platform.OS,
-  }));
+  });
 }
 
 export async function loadDoshaResult() {
@@ -111,15 +239,14 @@ export async function saveGunaResult(dominant, scores, answers = null) {
     [KEYS.GUNA_DOMINANT, dominant],
     [KEYS.GUNA_SCORES, JSON.stringify(scores)],
   ]);
-  await syncToSupabase(userId => supabase.from('guna_results').insert({
-    user_id: userId,
+  await syncResultRow('guna_results', {
     dominant,
     sattva_score: scores.sattva,
     rajas_score: scores.rajas,
     tamas_score: scores.tamas,
     answers,
     platform: Platform.OS,
-  }));
+  });
 }
 
 export async function loadGunaResult() {
@@ -141,8 +268,7 @@ export async function saveAgniResult(agniType, counts, answers = null) {
     [KEYS.AGNI_TYPE,   agniType],
     [KEYS.AGNI_COUNTS, JSON.stringify(counts)],
   ]);
-  await syncToSupabase(userId => supabase.from('agni_results').insert({
-    user_id: userId,
+  await syncResultRow('agni_results', {
     agni_type: agniType,
     sama_count: counts.sama ?? 0,
     vishama_count: counts.vishama ?? 0,
@@ -150,7 +276,7 @@ export async function saveAgniResult(agniType, counts, answers = null) {
     manda_count: counts.manda ?? 0,
     answers,
     platform: Platform.OS,
-  }));
+  });
 }
 
 export async function loadAgniResult() {
@@ -177,14 +303,13 @@ export async function saveTongueResult(reading, details) {
     [KEYS.TONGUE_READING, reading],
     [KEYS.TONGUE_DETAILS, JSON.stringify(details)],
   ]);
-  await syncToSupabase(userId => supabase.from('tongue_checks').insert({
-    user_id: userId,
+  await syncResultRow('tongue_checks', {
     reading,
     shape: details.shape, size: details.size, color: details.color, coating: details.coating,
     ama_level: details.amaLevel ?? 0,
     signs: details.signs ?? [],
     platform: Platform.OS,
-  }));
+  });
 }
 
 export async function loadTongueResult() {
@@ -220,7 +345,7 @@ function vikritiTierKey(tier) {
 
 export async function savePrakritiTierAnswers(tier, answers) {
   await AsyncStorage.setItem(prakritiTierKey(tier), JSON.stringify({ answers, completedAt: new Date().toISOString() }));
-  await syncToSupabase(userId => supabase.from('prakriti_responses').insert({ user_id: userId, tier, answers, platform: Platform.OS }));
+  await syncResultRow('prakriti_responses', { tier, answers, platform: Platform.OS });
 }
 
 export async function loadPrakritiTierAnswers(tier) {
@@ -236,7 +361,7 @@ export async function loadPrakritiProgress() {
 
 export async function saveVikritiTierAnswers(tier, answers) {
   await AsyncStorage.setItem(vikritiTierKey(tier), JSON.stringify({ answers, completedAt: new Date().toISOString() }));
-  await syncToSupabase(userId => supabase.from('vikriti_responses').insert({ user_id: userId, tier, answers, platform: Platform.OS }));
+  await syncResultRow('vikriti_responses', { tier, answers, platform: Platform.OS });
 }
 
 export async function loadVikritiTierAnswers(tier) {
