@@ -92,7 +92,6 @@ export default function GuestHome() {
   const prakritiDoneCount = PRAKRITI_TIERS.filter(t => prakriti[t]).length;
   const nextVikriti = VIKRITI_TIERS.find(t => !vikriti[t]);
   const vikritiDoneCount = VIKRITI_TIERS.filter(t => vikriti[t]).length;
-  const anyDone = !!(dosha || guna || agni || tongue || prakritiDoneCount || vikritiDoneCount);
 
   return (
     <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: c.bg }}>
@@ -174,9 +173,11 @@ export default function GuestHome() {
           onPress={() => router.push({ pathname: '/go/vikriti-quiz', params: { tier: nextVikriti ?? 'level1' } })}
         />
 
-        {/* Shown whenever there's anything to clear — results can exist
-            before a name/email is given now that that's asked at the end. */}
-        {!user && (profile || anyDone) ? (
+        {/* Always shown to signed-out visitors (Matt, Dec 14 2026), so a
+            shared phone/tablet at a studio can be reset before handing it
+            on. Hidden when signed in: it clears local results, and a
+            signed-in account's history lives in Supabase, not here. */}
+        {!user ? (
           <Pressable style={s.freshBtn} onPress={startFresh}>
             <Text style={[s.freshText, { color: c.textMuted }]}>
               {profile ? `Not ${profile.firstName}? ` : "Someone else's turn? "}
